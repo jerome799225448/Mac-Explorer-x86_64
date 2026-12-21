@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import CoreMedia
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -22,7 +24,7 @@ func imageThumbnail(_ path: String, pixels: Int) -> NSImage? {
     return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
 }
 
-func render(_ request: Request, officeThumbnail: NSImage? = nil) throws -> String {
+func render(_ request: Request, thumbnailOverride: NSImage? = nil, drawDocumentFrame: Bool = false) throws -> String {
     let pixels = min(512, max(32, request.pixels))
     guard request.path.hasPrefix("/"), FileManager.default.fileExists(atPath: request.path) else {
         throw NSError(domain: "FileIcon", code: 1, userInfo: [NSLocalizedDescriptionKey: "文件已不存在"])
@@ -35,7 +37,7 @@ func render(_ request: Request, officeThumbnail: NSImage? = nil) throws -> Strin
             thumbnail = page.thumbnail(of: NSSize(width: pixels, height: pixels), for: .cropBox)
         } else { thumbnail = nil }
     } else {
-        thumbnail = officeThumbnail ?? imageThumbnail(request.path, pixels: pixels)
+        thumbnail = thumbnailOverride ?? imageThumbnail(request.path, pixels: pixels)
     }
     let icon = thumbnail ?? NSWorkspace.shared.icon(forFile: request.path)
     guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
@@ -58,7 +60,7 @@ func render(_ request: Request, officeThumbnail: NSImage? = nil) throws -> Strin
         let width = icon.size.width * scale, height = icon.size.height * scale
         imageBounds = NSRect(x: (bounds.width - width) / 2, y: (bounds.height - height) / 2, width: width, height: height)
     }
-    if officeThumbnail != nil {
+    if drawDocumentFrame {
         NSColor.white.setFill()
         imageBounds.fill()
         NSColor(white: 0.72, alpha: 1).setStroke()
@@ -153,14 +155,72 @@ func stripShadow(_ bitmap: NSBitmapImageRep, pixels: Int) -> NSBitmapImageRep {
     return recomposed
 }
 
-func respond(_ request: Request, thumbnail: NSImage? = nil) {
+func respond(_ request: Request, thumbnail: NSImage? = nil, drawDocumentFrame: Bool = false) {
     autoreleasepool {
         let response: Response
-        do { response = Response(id: request.id, data: try render(request, officeThumbnail: thumbnail), error: nil) }
+        do { response = Response(id: request.id, data: try render(request, thumbnailOverride: thumbnail, drawDocumentFrame: drawDocumentFrame), error: nil) }
         catch { response = Response(id: request.id, data: nil, error: error.localizedDescription) }
         if let encoded = try? JSONEncoder().encode(response) {
             FileHandle.standardOutput.write(encoded)
             FileHandle.standardOutput.write(Data([10]))
+        }
+    }
+}
+
+// 检查文件是否已有 macOS 自定义图标，避免用抽帧覆盖原本带海报封面的文件
+func hasCustomIcon(_ path: String) -> Bool {
+    var finderInfo = [UInt8](repeating: 0, count: 32)
+    let infoSize = getxattr(path, "com.apple.FinderInfo", &finderInfo, finderInfo.count, 0, XATTR_NOFOLLOW)
+    if infoSize >= 10 && (finderInfo[8] & 0x04) != 0 { return true }
+    return getxattr(path, "com.apple.ResourceFork", nil, 0, 0, XATTR_NOFOLLOW) > 0
+}
+
+let videoExtensions: Set<String> = ["mp4", "m4v", "mov", "avi", "mkv", "wmv", "flv", "webm", "ts", "m2ts", "mts", "3gp", "mpg", "mpeg", "rmvb", "vob"]
+let skipQuickLookExtensions: Set<String> = ["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "dmg", "iso", "pkg", "exe", "dll", "dylib", "so", "o", "a", "bin"]
+
+func isVideoFile(_ url: URL) -> Bool {
+    let ext = url.pathExtension.lowercased()
+    if videoExtensions.contains(ext) { return true }
+    guard let type = UTType(filenameExtension: ext) else { return false }
+    return type.conforms(to: .movie) || type.conforms(to: .video)
+}
+
+// 当 Quick Look 未返回视频缩略图时，使用 AVFoundation 提取内嵌封面或抽取关键帧
+func extractVideoThumbnail(_ url: URL, pixels: Int, completion: @escaping (NSImage?) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
+        for item in asset.commonMetadata where item.commonKey == .commonKeyArtwork {
+            if let data = item.dataValue, let image = NSImage(data: data) {
+                DispatchQueue.main.async { completion(image) }
+                return
+            }
+        }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: pixels, height: pixels)
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        let seconds = CMTimeGetSeconds(asset.duration)
+        let targetTime = (seconds.isFinite && seconds > 1.5) ? CMTime(seconds: min(seconds * 0.1, 3.0), preferredTimescale: 600) : .zero
+        var finished = false
+        let lock = NSLock()
+        func finish(_ image: NSImage?) {
+            lock.lock()
+            let shouldComplete = !finished
+            finished = true
+            lock.unlock()
+            if shouldComplete { DispatchQueue.main.async { completion(image) } }
+        }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 4) {
+            generator.cancelAllCGImageGeneration()
+            finish(nil)
+        }
+        generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: targetTime)]) { _, cgImage, _, result, _ in
+            if result == .succeeded, let cgImage {
+                finish(NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)))
+            } else {
+                finish(nil)
+            }
         }
     }
 }
@@ -173,20 +233,39 @@ DispatchQueue.global().async {
         guard let data = line.data(using: .utf8), let request = try? JSONDecoder().decode(Request.self, from: data) else { continue }
         DispatchQueue.main.async {
             let url = URL(fileURLWithPath: request.path)
-            guard officeExtensions.contains(url.pathExtension.lowercased()) else { respond(request); return }
+            let ext = url.pathExtension.lowercased()
+            let isOffice = officeExtensions.contains(ext)
+            let isImageOrPDF = ext == "pdf" || (UTType(filenameExtension: ext)?.conforms(to: .image) == true)
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            let isContainer = (values?.isDirectory == true) || (values?.isPackage == true)
+            let shouldSkipQL = isImageOrPDF || isContainer || skipQuickLookExtensions.contains(ext) || hasCustomIcon(request.path) || !FileManager.default.fileExists(atPath: request.path)
+            if shouldSkipQL { respond(request); return }
             let pixels = min(512, max(32, request.pixels))
             let query = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: pixels, height: pixels), scale: 1, representationTypes: .thumbnail)
             var finished = false
+            func completeWithFallback() {
+                if isVideoFile(url) {
+                    extractVideoThumbnail(url, pixels: pixels) { videoImage in
+                        respond(request, thumbnail: videoImage, drawDocumentFrame: false)
+                    }
+                } else {
+                    respond(request)
+                }
+            }
             QLThumbnailGenerator.shared.generateBestRepresentation(for: query) { representation, _ in
                 DispatchQueue.main.async {
                     guard !finished else { return }; finished = true
-                    respond(request, thumbnail: representation?.type == .thumbnail ? representation?.nsImage : nil)
+                    if representation?.type == .thumbnail, let image = representation?.nsImage {
+                        respond(request, thumbnail: image, drawDocumentFrame: isOffice)
+                    } else {
+                        completeWithFallback()
+                    }
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 guard !finished else { return }; finished = true
                 QLThumbnailGenerator.shared.cancel(query)
-                respond(request)
+                completeWithFallback()
             }
         }
     }
