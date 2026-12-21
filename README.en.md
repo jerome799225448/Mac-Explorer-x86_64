@@ -1,17 +1,17 @@
 <div align="center">
   <img src="design/icon-selected-mirrored.png" width="88" alt="Mac Explorer icon">
-  <h1>Mac Explorer</h1>
-  <p><a href="README.md">简体中文</a> &nbsp;·&nbsp; <a href="README.zh-TW.md">繁體中文</a> &nbsp;·&nbsp; <strong>English</strong></p>
-  <h3>Familiar workflows. A Mac experience.</h3>
-  <p>A native macOS file manager that brings familiar Windows file management habits to your Mac.<br>From work documents to personal photos, built for the files you work with every day.</p>
+  <h1>Mac Explorer (x86_64)</h1>
+  <p><a href="README.md">简体中文</a> &nbsp;·&nbsp; <strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-TW.md">繁體中文</a></p>
+  <h3>Familiar workflows. A Mac experience (Intel x86_64 / Hackintosh &amp; Full Thumbnail Edition).</h3>
+  <p>A native Swift + AppKit fork of <a href="https://github.com/qixiaoyu27/Mac-Explorer">qixiaoyu27/Mac-Explorer</a> with <strong>x86_64 support</strong> and <strong>full video &amp; Quick Look thumbnails</strong>.</p>
   <p>
-    <a href="#download-and-install"><strong>Quick install</strong></a> &nbsp;·&nbsp;
-    <a href="#everyday-essentials-within-reach">Features</a> &nbsp;·&nbsp;
-    <a href="https://github.com/qixiaoyu27/Mac-Explorer/releases">Release notes</a>
+    <a href="#download-and-install"><strong>Build &amp; install</strong></a> &nbsp;·&nbsp;
+    <a href="#enhancements-in-this-fork">Fork enhancements</a> &nbsp;·&nbsp;
+    <a href="#everyday-essentials-within-reach">Features</a>
   </p>
   <p>
     <img src="https://img.shields.io/badge/platform-macOS%2013%2B-007ec6" alt="macOS 13+">
-    <img src="https://img.shields.io/badge/chip-Apple%20Silicon-0e7490" alt="Apple Silicon">
+    <img src="https://img.shields.io/badge/arch-x86__64%20%7C%20arm64-0e7490" alt="x86_64 | arm64">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-4c8a10" alt="AGPL-3.0 license"></a>
     <a href="native/README.md"><img src="https://img.shields.io/badge/language-Swift-8641a5?logo=swift&amp;logoColor=white" alt="Swift"></a>
     <a href="native/README.md"><img src="https://img.shields.io/badge/interface-AppKit-d05b23" alt="AppKit"></a>
@@ -39,35 +39,34 @@ Whether you are sorting a week's downloads, choosing travel photos, or switching
   </tr>
 </table>
 
+## Enhancements in this fork
+
+Built on top of [qixiaoyu27/Mac-Explorer](https://github.com/qixiaoyu27/Mac-Explorer) with the following additions:
+
+- **Intel x86_64 / Hackintosh native support**: Supports both `x86_64` and `arm64` across building, release packaging (`package-release.py`), install scripts (`install-native.sh`), and update architecture checks, plus `/usr/local/bin` (Intel Homebrew) compatibility.
+- **Video & full-format thumbnails**: Extends `file-icon` to generate thumbnails via `QuickLookThumbnailing` for videos, audio artwork, iWork, design files, and more. For video files (`.mp4`, `.mov`, `.mkv`, `.avi`, etc.) without Quick Look thumbnails, falls back to `AVFoundation` to extract embedded artwork or a video keyframe while preserving existing custom file icons.
+
 ## Download and install
 
-Open Terminal and run:
+### Build and install from source (Recommended)
+
+Requires macOS 13+, Xcode Command Line Tools, and Python 3:
 
 ```sh
-mac_explorer_installer=$(curl -fsSL https://raw.githubusercontent.com/qixiaoyu27/Mac-Explorer/refs/heads/main/native/scripts/install-native.sh) && /bin/bash -c "$mac_explorer_installer" -- --install-and-open
+git clone https://github.com/jerome799225448/Mac-Explorer-x86_64.git
+cd Mac-Explorer-x86_64
+python3 -I native/scripts/build.py
+cp -R "native/output/Mac Explorer.app" /Applications/
+open "/Applications/Mac Explorer.app"
 ```
 
-Terminal will tell you that Mac Explorer is not notarized by Apple. Type `y` and press Return to verify the download, remove the download quarantine marker from this copy of Mac Explorer, and open it automatically. Run the same command to reinstall if the installed version is current but won’t open. Quit Mac Explorer before updating. The installer preserves your personal files and preferences.
+To create standalone `x86_64` release artifacts (ZIP / DMG):
 
-<sub>Supports macOS 13 or later on Apple Silicon (M series).</sub>
+```sh
+python3 -I native/scripts/package-release.py
+```
 
-<details>
-<summary>Install manually with a DMG</summary>
-
-1. Visit the [download page](https://github.com/qixiaoyu27/Mac-Explorer/releases/latest) and choose the **DMG** installer.
-2. Open the DMG and drag **Mac Explorer** into **Applications**. Quit the previous version before updating.
-3. Open the app. If macOS blocks it because it is not notarized, verify the download source and allow it in System Settings → Privacy & Security.
-
-</details>
-
-<details>
-<summary>Upgrade from an earlier version</summary>
-
-To upgrade from an earlier Electron version, run the command above. The old in-app updater cannot complete this migration automatically.
-
-Your personal files are unaffected. Preferences such as appearance, keyboard shortcuts, and window sessions need to be set up again. You can import your favorites again through Settings → General → Import Favorites from Finder.
-
-</details>
+<sub>Supports macOS 13 or later on Intel (`x86_64` / Hackintosh) and Apple Silicon (`arm64`).</sub>
 
 ## Everyday essentials, within reach
 

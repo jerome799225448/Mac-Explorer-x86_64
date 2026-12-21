@@ -1,17 +1,17 @@
 <div align="center">
   <img src="design/icon-selected-mirrored.png" width="88" alt="Mac Explorer 图标">
-  <h1>Mac Explorer</h1>
-  <p><strong>简体中文</strong> &nbsp;·&nbsp; <a href="README.zh-TW.md">繁體中文</a> &nbsp;·&nbsp; <a href="README.en.md">English</a></p>
-  <h3>熟悉的操作，Mac 的体验。</h3>
-  <p>一款原生 macOS 文件管理器，让熟悉的 Windows 文件管理习惯，在 Mac 上继续。<br>从工作文档到生活照片，为每天与文件打交道的你而做。</p>
+  <h1>Mac Explorer (x86_64)</h1>
+  <p><strong>简体中文</strong> &nbsp;·&nbsp; <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="README.zh-TW.md">繁體中文</a></p>
+  <h3>熟悉的操作，Mac 的体验（Intel x86_64 / 黑苹果适配 & 全格式缩略图增强版）。</h3>
+  <p>基于 <a href="https://github.com/qixiaoyu27/Mac-Explorer">qixiaoyu27/Mac-Explorer</a> 的原生 Swift + AppKit 分支，新增 <strong>x86_64 架构支持</strong> 与 <strong>视频 / 全格式文件缩略图</strong>。</p>
   <p>
-    <a href="#下载与安装"><strong>一键安装</strong></a> &nbsp;·&nbsp;
-    <a href="#日常所需触手可及">功能一览</a> &nbsp;·&nbsp;
-    <a href="https://github.com/qixiaoyu27/Mac-Explorer/releases">更新记录</a>
+    <a href="#下载与安装"><strong>构建与安装</strong></a> &nbsp;·&nbsp;
+    <a href="#本分支增强特性">本版增强</a> &nbsp;·&nbsp;
+    <a href="#日常所需触手可及">功能一览</a>
   </p>
   <p>
     <img src="https://img.shields.io/badge/platform-macOS%2013%2B-007ec6" alt="macOS 13+">
-    <img src="https://img.shields.io/badge/chip-Apple%20Silicon-0e7490" alt="Apple Silicon">
+    <img src="https://img.shields.io/badge/arch-x86__64%20%7C%20arm64-0e7490" alt="x86_64 | arm64">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-4c8a10" alt="AGPL-3.0 license"></a>
     <a href="native/README.md"><img src="https://img.shields.io/badge/language-Swift-8641a5?logo=swift&amp;logoColor=white" alt="Swift"></a>
     <a href="native/README.md"><img src="https://img.shields.io/badge/interface-AppKit-d05b23" alt="AppKit"></a>
@@ -39,35 +39,34 @@
   </tr>
 </table>
 
+## 本分支增强特性
+
+在原版 [qixiaoyu27/Mac-Explorer](https://github.com/qixiaoyu27/Mac-Explorer) 基础上增加了以下能力：
+
+- **Intel x86_64 / 黑苹果原生支持**：打通 `x86_64` 与 `arm64` 双架构编译、Release 打包（`package-release.py`）、本地安装脚本（`install-native.sh`）及应用内更新架构校验，兼容 `/usr/local/bin`（Intel Homebrew）。
+- **视频与全格式缩略图**：扩展 `file-icon` 服务，对 Quick Look 支持的视频、音频封面、iWork、设计稿等格式自动生成缩略图；对于 Quick Look 未返回的普通视频（`.mp4`、`.mov`、`.mkv`、`.avi` 等），自动使用 `AVFoundation` 提取内嵌封面或异步抽取关键帧，同时保留文件原有的自定义图标。
+
 ## 下载与安装
 
-打开「终端」，执行：
+### 从源码本地编译安装（推荐）
+
+需要 macOS 13+、Xcode Command Line Tools 与 Python 3：
 
 ```sh
-mac_explorer_installer=$(curl -fsSL https://raw.githubusercontent.com/qixiaoyu27/Mac-Explorer/refs/heads/main/native/scripts/install-native.sh) && /bin/bash -c "$mac_explorer_installer" -- --install-and-open
+git clone https://github.com/jerome799225448/Mac-Explorer-x86_64.git
+cd Mac-Explorer-x86_64
+python3 -I native/scripts/build.py
+cp -R "native/output/Mac Explorer.app" /Applications/
+open "/Applications/Mac Explorer.app"
 ```
 
-终端会提示 Mac Explorer 未经 Apple 公证。输入 `y` 并按回车，安装器会校验下载包，只移除本次安装的 Mac Explorer 的下载隔离标记，然后自动打开应用。已装同版本但打不开时，也可以运行这条命令重新安装。更新前请先退出应用，个人文件和偏好设置会保留。
+如需生成 `x86_64` 独立安装包（ZIP / DMG）：
 
-<sub>支持 macOS 13 及以上 · Apple Silicon（M 系列）。</sub>
+```sh
+python3 -I native/scripts/package-release.py
+```
 
-<details>
-<summary>也可以手动安装 DMG</summary>
-
-1. 前往 [下载页面](https://github.com/qixiaoyu27/Mac-Explorer/releases/latest)，选择 **DMG** 安装包。
-2. 打开 DMG，将 **Mac Explorer** 拖入 **Applications（应用程序）**。更新时请先退出旧版本。
-3. 打开应用。若 macOS 因未公证而阻止打开，请确认下载来源后，在「系统设置 → 隐私与安全性」中允许打开。
-
-</details>
-
-<details>
-<summary>从早期版本升级</summary>
-
-从早期 Electron 版升级时，运行上方命令即可。旧版应用内更新器无法自动完成此次迁移。
-
-个人文件不受影响。外观、快捷键和窗口会话等偏好需要重新设置；收藏夹可通过「设置 → 常规 → 从 Finder 导入收藏夹」重新导入。
-
-</details>
+<sub>支持 macOS 13 及以上 · Intel (`x86_64` / 黑苹果) 与 Apple Silicon (`arm64`)。</sub>
 
 ## 日常所需，触手可及
 
